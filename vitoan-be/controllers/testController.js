@@ -28,6 +28,8 @@ async function learningStatus(test, studentId, cache) {
   const progress = await lessonProgressMap(studentId, lessons.map((l) => l._id));
   const missing = lessons.filter((l) => !progress.get(String(l._id))?.passed);
   const total = lessons.length;
+  // Sửa thành: const required = Math.ceil(total * 0.7);
+  // Gán số bài yêu cầu = 0 const required = 0;
   const required = test.testType === "topic" ? total : Math.ceil(total * REQUIRED_RATIO);
   const learned = total - missing.length;
   return { totalLessons: total, requiredLessons: required, learnedLessons: learned, locked: learned < required, missing: missing.map((l) => ({ _id: l._id, title: l.title })) };

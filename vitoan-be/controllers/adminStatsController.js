@@ -25,8 +25,8 @@ async function attentionItems() {
   const MIN_TEST_QUESTIONS = 8;
   const [perLesson, publishedLessons, tests, rewardsOut, recentActive, students] = await Promise.all([
     Question.aggregate([{ $group: { _id: "$lesson", n: { $sum: 1 } } }]),
-    Lesson.find({ isPublished: true }).select("title grade subject").populate("grade", "name").populate("subject", "name").lean(),
-    Test.find({ isActive: true }).select("title questions grade subject").populate("grade", "name").populate("subject", "name").lean(),
+    Lesson.find({ isPublished: true }).select("title grade subject order").populate("grade", "name order").populate("subject", "name").lean(),
+    Test.find({ isActive: true }).select("title questions grade subject").populate("grade", "name order").populate("subject", "name").lean(),
     Reward.find({ isActive: true, stock: 0 }).select("name").lean(),
     Attempt.distinct("student", { createdAt: { $gte: new Date(Date.now() - 14 * 24 * 3600 * 1000) } }),
     User.countDocuments({ role: "Student", status: "active" }),
@@ -34,6 +34,23 @@ async function attentionItems() {
   const withQuestions = new Set(perLesson.map((r) => String(r._id)));
   const emptyLessons = publishedLessons.filter((l) => !withQuestions.has(String(l._id)));
   const thinTests = tests.filter((t) => (t.questions || []).length < MIN_TEST_QUESTIONS);
+
+  // Sắp xếp bài học thiếu câu hỏi theo thứ tự lớp 1 đến 5
+  const getGradeOrder = (x) => {
+    if (typeof x.grade?.order === "number") return x.grade.order;
+    const m = (x.grade?.name || "").match(/\d+/);
+    return m ? parseInt(m[0], 10) : 999;
+  };
+  emptyLessons.sort((a, b) => {
+    const gA = getGradeOrder(a);
+    const gB = getGradeOrder(b);
+    if (gA !== gB) return gA - gB;
+    const sA = a.subject?.name || "";
+    const sB = b.subject?.name || "";
+    if (sA !== sB) return sA.localeCompare(sB, "vi");
+    return (a.order || 0) - (b.order || 0);
+  });
+
   const label = (x) => [x.grade?.name, x.subject?.name].filter(Boolean).join(" · ");
   const items = [];
   if (emptyLessons.length)

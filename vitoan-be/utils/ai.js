@@ -4,8 +4,8 @@
 // Cấu hình: GEMINI_API_KEY (bắt buộc), GEMINI_MODEL (mặc định gemini-3.1-flash-lite, nhanh nhất).
 // GEMINI_FALLBACK_MODELS (cách nhau dấu phẩy) là các model dự phòng khi model chính hết lượt.
 const MODELS = [
-  process.env.GEMINI_MODEL || "gemini-3.1-flash-lite",
-  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash,gemini-flash-latest").split(",").map((s) => s.trim()).filter(Boolean),
+  process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.1-flash-lite,gemini-3.8-flash,gemini-flash-latest").split(",").map((s) => s.trim()).filter(Boolean),
 ];
 const cooldownUntil = new Map();
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -19,7 +19,8 @@ const SAFETY_SETTINGS = [
 ].map((category) => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" }));
 
 async function chatCompletion(messages, { maxTokens = 300, temperature = 0.7 } = {}) {
-  if (!process.env.GEMINI_API_KEY) {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) {
     const err = new Error("Tính năng AI chưa được cấu hình");
     err.statusCode = 503;
     throw err;
@@ -45,8 +46,6 @@ async function chatCompletion(messages, { maxTokens = 300, temperature = 0.7 } =
     generationConfig: {
       maxOutputTokens: maxTokens,
       temperature,
-      // Tắt "suy nghĩ" để câu trả lời ngắn không bị cắt cụt vì hết token.
-      thinkingConfig: { thinkingBudget: 0 },
     },
   });
 
@@ -57,9 +56,9 @@ async function chatCompletion(messages, { maxTokens = 300, temperature = 0.7 } =
   for (const model of MODELS) {
     if ((cooldownUntil.get(model) || 0) > Date.now()) continue;
     try {
-      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        headers: { "Content-Type": "application/json" },
         body,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });

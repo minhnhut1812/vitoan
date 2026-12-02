@@ -26,10 +26,12 @@ async function generateImage(prompt) {
   let lastError = "";
   for (const model of MODELS) {
     let response;
+    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+    if (!apiKey) throw fail("Tính năng AI chưa được cấu hình", 503);
     try {
-      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: `${STYLE} Nội dung: ${text}` }] }],
           generationConfig: { responseModalities: ["IMAGE"] },

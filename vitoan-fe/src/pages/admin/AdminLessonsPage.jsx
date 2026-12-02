@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Plus,
@@ -14,6 +14,7 @@ import {
   ListChecks,
   Dumbbell,
   FolderOpen,
+  GripVertical,
 } from "lucide-react";
 import { gradeService, subjectService, lessonService, chapterService } from "../../api/services";
 import Button from "../../components/ui/Button.jsx";
@@ -95,6 +96,15 @@ async function moveItem(list, index, dir, update, label) {
   await renumber(next, update, label);
 }
 
+// Di chuyển phần tử từ vị trí fromIndex sang toIndex rồi đánh số lại.
+async function reorderItem(list, fromIndex, toIndex, update, label) {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) return;
+  const next = [...list];
+  const [removed] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, removed);
+  await renumber(next, update, label);
+}
+
 // Danh sách chủ đề theo thứ tự thật: học kỳ 1 trước, học kỳ 2 sau.
 const sortChapters = (list) => [...list].sort((a, b) => (a.semester || 1) - (b.semester || 1) || a.order - b.order);
 
@@ -118,6 +128,20 @@ export default function AdminLessonsPage() {
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const isDraggingRef = useRef(false);
+  const [dragChapterInfo, setDragChapterInfo] = useState(null);
+  const [dragOverChapterId, setDragOverChapterId] = useState(null);
+  const [dragLessonInfo, setDragLessonInfo] = useState(null);
+  const [dragOverLessonId, setDragOverLessonId] = useState(null);
+  const [jumpOrderModal, setJumpOrderModal] = useState(null);
+  const [jumpTargetOrder, setJumpTargetOrder] = useState("");
+
+  useEffect(() => {
+    if (jumpOrderModal) {
+      setJumpTargetOrder(String(jumpOrderModal.currentIndex + 1));
+    }
+  }, [jumpOrderModal]);
 
   const subjectId = searchParams.get("mon") || subjects[0]?._id || "";
   const gradeId = searchParams.get("lop") || grades[0]?._id || "";
@@ -225,6 +249,18 @@ export default function AdminLessonsPage() {
     });
   }
 
+  async function reorderChapter(list, fromIndex, toIndex) {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) return;
+    run(async () => {
+      const all = sortChapters(chapters);
+      const allFrom = all.findIndex((c) => c._id === list[fromIndex]._id);
+      const allTo = all.findIndex((c) => c._id === list[toIndex]._id);
+      if (allFrom === -1 || allTo === -1) return;
+      await reorderItem(all, allFrom, allTo, chapterService.update, CHAPTER_LABEL);
+      await loadChapters();
+    });
+  }
+
   async function saveLesson(e) {
     e.preventDefault();
     run(async () => {
@@ -291,6 +327,14 @@ export default function AdminLessonsPage() {
   function moveLesson(index, dir) {
     run(async () => {
       await moveItem(lessons, index, dir, lessonService.update, LESSON_LABEL);
+      await loadLessons();
+    });
+  }
+
+  function reorderLesson(fromIndex, toIndex) {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= lessons.length || toIndex >= lessons.length) return;
+    run(async () => {
+      await reorderItem(lessons, fromIndex, toIndex, lessonService.update, LESSON_LABEL);
       await loadLessons();
     });
   }
@@ -394,13 +438,39 @@ export default function AdminLessonsPage() {
                   <div className="space-y-1">
                     {list.map((c, i) => {
                       const selected = c._id === chapterId;
+                      const isDraggingThis = dragChapterInfo?.id === c._id;
+                      const isOverThis = dragOverChapterId === c._id && !isDraggingThis;
                       return (
                         <div
                           key={c._id}
+                          data-drag-chapter-row={c._id}
                           onClick={() => setParams({ "chu-de": c._id })}
+                          onDragOver={(e) => {
+                            if (dragChapterInfo && dragChapterInfo.semester === (c.semester || 1) && dragChapterInfo.id !== c._id) {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              if (dragOverChapterId !== c._id) setDragOverChapterId(c._id);
+                            }
+                          }}
+                          onDragLeave={(e) => {
+                            if (e.currentTarget.contains(e.relatedTarget)) return;
+                            if (dragOverChapterId === c._id) setDragOverChapterId(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (dragChapterInfo && dragChapterInfo.semester === (c.semester || 1) && dragChapterInfo.id !== c._id) {
+                              const from = dragChapterInfo.index;
+                              const to = i;
+                              setDragChapterInfo(null);
+                              setDragOverChapterId(null);
+                              reorderChapter(list, from, to);
+                            }
+                          }}
                           className={cn(
-                            "group cursor-pointer rounded-xl px-3 py-2.5 transition",
-                            selected ? "bg-primary/10 ring-1 ring-primary/30" : "hover:bg-slate-50"
+                            "group relative cursor-pointer rounded-xl px-3 py-2.5 transition",
+                            selected ? "bg-primary/10 ring-1 ring-primary/30" : "hover:bg-slate-50",
+                            isDraggingThis && "opacity-40 border-2 border-dashed border-primary/50 bg-primary/5",
+                            isOverThis && "ring-2 ring-primary ring-offset-1 bg-primary/10 shadow-sm"
                           )}
                         >
                           <div className="flex items-start gap-2">
@@ -414,6 +484,42 @@ export default function AdminLessonsPage() {
                             className={cn("mt-2 flex justify-end gap-1", selected ? "flex" : "hidden group-hover:flex")}
                             onClick={(e) => e.stopPropagation()}
                           >
+                            <IconButton
+                              title="Kéo thả để đổi vị trí (hoặc bấm để nhập STT)"
+                              disabled={busy}
+                              draggable={!busy}
+                              onDragStart={(e) => {
+                                isDraggingRef.current = true;
+                                setDragChapterInfo({ id: c._id, semester: c.semester || 1, index: i });
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("text/plain", c._id);
+                                const card = e.currentTarget.closest("[data-drag-chapter-row]");
+                                if (card && e.dataTransfer.setDragImage) {
+                                  e.dataTransfer.setDragImage(card, 20, 20);
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDragChapterInfo(null);
+                                setDragOverChapterId(null);
+                                setTimeout(() => {
+                                  isDraggingRef.current = false;
+                                }, 100);
+                              }}
+                              onClick={() => {
+                                if (isDraggingRef.current) return;
+                                setJumpOrderModal({
+                                  type: "chapter",
+                                  item: c,
+                                  list,
+                                  currentIndex: i,
+                                  max: list.length,
+                                  title: c.title,
+                                });
+                              }}
+                              className="cursor-grab active:cursor-grabbing text-slate-400 hover:border-primary/40 hover:text-primary"
+                            >
+                              <GripVertical className="h-4 w-4" />
+                            </IconButton>
                             <IconButton title="Lên trên" disabled={i === 0 || busy} onClick={() => moveChapter(list, i, -1)}>
                               <ArrowUp className="h-4 w-4" />
                             </IconButton>
@@ -426,6 +532,7 @@ export default function AdminLessonsPage() {
                             <IconButton title="Xoá chủ đề" tone="danger" onClick={() => deleteChapter(c)}>
                               <Trash2 className="h-4 w-4" />
                             </IconButton>
+                            <IdBadge id={c._id} label="Chủ đề" always />
                           </div>
                         </div>
                       );
@@ -449,7 +556,10 @@ export default function AdminLessonsPage() {
                   <p className="text-sm font-semibold text-slate-400">
                     {subject?.name} · {grade?.name} · Học kỳ {activeChapter.semester || 1}
                   </p>
-                  <h2 className="font-display text-h3 leading-tight text-slate-800">{activeChapter.title}</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-h3 leading-tight text-slate-800">{activeChapter.title}</h2>
+                    <IdBadge id={activeChapter._id} label="Chủ đề" always />
+                  </div>
                 </div>
                 <Button onClick={() => setLessonForm({ ...EMPTY_LESSON, title: prefixOf(LESSON_LABEL, lessons.length + 1) })}>
                   <Plus className="h-4 w-4" /> Thêm bài học
@@ -475,7 +585,10 @@ export default function AdminLessonsPage() {
 
               {lessonForm && (
                 <form onSubmit={saveLesson} className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200 sm:grid-cols-2">
-                  <p className="font-bold text-slate-700 sm:col-span-2">{lessonForm._id ? "Sửa bài học" : "Bài học mới"}</p>
+                  <div className="flex flex-wrap items-center gap-2 font-bold text-slate-700 sm:col-span-2">
+                    <span>{lessonForm._id ? "Sửa bài học" : "Bài học mới"}</span>
+                    {lessonForm._id && <IdBadge id={lessonForm._id} label="Bài học" always />}
+                  </div>
                   <Field label="Tên bài học" required className="sm:col-span-2">
                     <input
                       className={inputClass}
@@ -561,10 +674,39 @@ export default function AdminLessonsPage() {
                   </div>
                   {shownLessons.map((lesson) => {
                     const index = lessons.findIndex((l) => l._id === lesson._id);
+                    const isDraggingThis = dragLessonInfo?.id === lesson._id;
+                    const isOverThis = dragOverLessonId === lesson._id && !isDraggingThis;
                     return (
                       <div
                         key={lesson._id}
-                        className={cn("flex items-center gap-3 p-3", lesson._id === highlightLessonId && "bg-primary/5")}
+                        data-drag-lesson-row={lesson._id}
+                        onDragOver={(e) => {
+                          if (!onlyMissing && dragLessonInfo && dragLessonInfo.id !== lesson._id) {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOverLessonId !== lesson._id) setDragOverLessonId(lesson._id);
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          if (e.currentTarget.contains(e.relatedTarget)) return;
+                          if (dragOverLessonId === lesson._id) setDragOverLessonId(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (!onlyMissing && dragLessonInfo && dragLessonInfo.id !== lesson._id) {
+                            const from = dragLessonInfo.index;
+                            const to = index;
+                            setDragLessonInfo(null);
+                            setDragOverLessonId(null);
+                            reorderLesson(from, to);
+                          }
+                        }}
+                        className={cn(
+                          "flex items-center gap-3 p-3 transition relative",
+                          lesson._id === highlightLessonId && "bg-primary/5",
+                          isDraggingThis && "opacity-40 border-2 border-dashed border-primary/50 bg-primary/5",
+                          isOverThis && "ring-2 ring-primary ring-offset-1 bg-primary/10 shadow-sm"
+                        )}
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-slate-500">
                           {index + 1}
@@ -599,6 +741,42 @@ export default function AdminLessonsPage() {
                         <div className="flex shrink-0 items-center gap-1">
                           {!onlyMissing && (
                             <>
+                              <IconButton
+                                title="Kéo thả để đổi vị trí (hoặc bấm để nhập STT)"
+                                disabled={busy}
+                                draggable={!busy}
+                                onDragStart={(e) => {
+                                  isDraggingRef.current = true;
+                                  setDragLessonInfo({ id: lesson._id, index });
+                                  e.dataTransfer.effectAllowed = "move";
+                                  e.dataTransfer.setData("text/plain", lesson._id);
+                                  const row = e.currentTarget.closest("[data-drag-lesson-row]");
+                                  if (row && e.dataTransfer.setDragImage) {
+                                    e.dataTransfer.setDragImage(row, 20, 20);
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setDragLessonInfo(null);
+                                  setDragOverLessonId(null);
+                                  setTimeout(() => {
+                                    isDraggingRef.current = false;
+                                  }, 100);
+                                }}
+                                onClick={() => {
+                                  if (isDraggingRef.current) return;
+                                  setJumpOrderModal({
+                                    type: "lesson",
+                                    item: lesson,
+                                    list: lessons,
+                                    currentIndex: index,
+                                    max: lessons.length,
+                                    title: lesson.title,
+                                  });
+                                }}
+                                className="cursor-grab active:cursor-grabbing text-slate-400 hover:border-primary/40 hover:text-primary"
+                              >
+                                <GripVertical className="h-4 w-4" />
+                              </IconButton>
                               <IconButton title="Lên trên" disabled={index === 0 || busy} onClick={() => moveLesson(index, -1)}>
                                 <ArrowUp className="h-4 w-4" />
                               </IconButton>
@@ -635,7 +813,7 @@ export default function AdminLessonsPage() {
                           <IconButton title="Xoá bài học" tone="danger" onClick={() => deleteLesson(lesson)}>
                             <Trash2 className="h-4 w-4" />
                           </IconButton>
-                          <IdBadge id={lesson._id} label="Bài học" always className="hidden xl:inline-flex" />
+                          <IdBadge id={lesson._id} label="Bài học" always />
                         </div>
                       </div>
                     );
@@ -651,6 +829,97 @@ export default function AdminLessonsPage() {
           )}
         </Card>
       </div>
+      {jumpOrderModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          onClick={() => setJumpOrderModal(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-200 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-display text-lg font-bold text-slate-800">
+                Đổi vị trí {jumpOrderModal.type === "chapter" ? "chủ đề" : "bài học"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setJumpOrderModal(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const target = Number(jumpTargetOrder);
+                if (target >= 1 && target <= jumpOrderModal.max) {
+                  const targetIdx = target - 1;
+                  if (targetIdx !== jumpOrderModal.currentIndex) {
+                    if (jumpOrderModal.type === "chapter") {
+                      reorderChapter(jumpOrderModal.list, jumpOrderModal.currentIndex, targetIdx);
+                    } else {
+                      reorderLesson(jumpOrderModal.currentIndex, targetIdx);
+                    }
+                  }
+                  setJumpOrderModal(null);
+                }
+              }}
+              className="mt-4 space-y-4"
+            >
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  {jumpOrderModal.type === "chapter" ? "Chủ đề" : "Bài học"} đang chọn
+                </p>
+                <p className="mt-1 font-bold text-slate-700 line-clamp-2">{jumpOrderModal.title}</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Vị trí hiện tại: <span className="font-bold text-primary">{jumpOrderModal.currentIndex + 1}</span> / {jumpOrderModal.max}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-slate-700">
+                  Nhập vị trí mới (1 – {jumpOrderModal.max}):
+                </label>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={jumpOrderModal.max}
+                    value={jumpTargetOrder}
+                    onChange={(e) => setJumpTargetOrder(e.target.value)}
+                    className={cn(inputClass, "w-28 text-center text-lg font-bold")}
+                    autoFocus
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <span className="text-sm text-slate-400">
+                    (1: đầu tiên, {jumpOrderModal.max}: cuối cùng)
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setJumpOrderModal(null)}>
+                  Huỷ
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={
+                    busy ||
+                    !jumpTargetOrder ||
+                    Number(jumpTargetOrder) < 1 ||
+                    Number(jumpTargetOrder) > jumpOrderModal.max
+                  }
+                >
+                  Chuyển vị trí
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AdminPage>
   );
 }

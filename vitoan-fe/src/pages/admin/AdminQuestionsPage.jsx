@@ -221,7 +221,8 @@ export default function AdminQuestionsPage() {
     try {
       const res = await questionService.aiGenerate({ lessonId, count: similarTo ? 3 : aiCount, difficulty: aiDifficulty, similarTo });
       setAiDrafts(res.data);
-      if (similarTo) window.scrollTo({ top: 0, behavior: "smooth" });
+      setAiOpen(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err.apiMessage || "Không thể tạo câu hỏi bằng AI lúc này");
     } finally {

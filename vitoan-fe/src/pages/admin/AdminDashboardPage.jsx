@@ -137,39 +137,6 @@ export default function AdminDashboardPage() {
         </div>
       </section>
 
-      {/* Việc cần xử lý: nội dung thiếu / dễ gây khó chịu cho học sinh */}
-      <section className="mt-6 rounded-3xl bg-white p-5 shadow-elevation-1">
-        <h2 className="flex items-center gap-2 font-display text-lg font-black text-slate-800">
-          <ShieldCheck className="h-5 w-5 text-amber-500" /> Cần chú ý
-        </h2>
-        {(stats.attention || []).length === 0 ? (
-          <p className="mt-2 text-sm font-semibold text-emerald-600">Mọi thứ ổn: không có bài trống, đề quá ngắn hay quà hết hàng.</p>
-        ) : (
-          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
-            {stats.attention.map((a) => (
-              <li key={a.key} className={cn("rounded-2xl p-4 ring-1", a.level === "warn" ? "bg-amber-50 ring-amber-200" : "bg-sky-50 ring-sky-200")}>
-                <p className="font-bold text-slate-800">{a.title}</p>
-                <p className="mt-0.5 text-sm text-slate-500">{a.hint}</p>
-                {a.samples.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {a.samples.map((x, i) => (
-                      <li key={i}>
-                        <Link to={x.to} className="font-semibold text-primary hover:underline">
-                          {x.text}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <Link to={a.to} className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-slate-600 hover:text-primary">
-                  Xử lý <ArrowRight className="h-4 w-4" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {/* Số liệu chính */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Học sinh" value={stats.totalStudents} Icon={Users} color="from-cyan-400 to-sky-500" to="/admin/tai-khoan" />
@@ -180,6 +147,50 @@ export default function AdminDashboardPage() {
         <StatCard label="Bài tin tức" value={stats.totalArticles} Icon={Newspaper} color="from-orange-400 to-red-400" to="/admin/tin-tuc" />
         <StatCard label="Lượt đổi quà" value={stats.totalRedemptions} Icon={Gift} color="from-fuchsia-400 to-pink-500" to="/admin/doi-diem" />
       </div>
+
+      {/* Việc cần xử lý: nội dung thiếu / dễ gây khó chịu cho học sinh */}
+      <section className="mt-6 rounded-3xl bg-white p-5 shadow-elevation-1">
+        <h2 className="flex items-center gap-2 font-display text-lg font-black text-slate-800">
+          <ShieldCheck className="h-5 w-5 text-amber-500" /> Cần chú ý
+        </h2>
+        {(stats.attention || []).length === 0 ? (
+          <p className="mt-2 text-sm font-semibold text-emerald-600">Mọi thứ ổn: không có bài trống, đề quá ngắn hay quà hết hàng.</p>
+        ) : (
+          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+            {stats.attention.map((a) => {
+              const samples =
+                a.key === "empty-lessons"
+                  ? [...(a.samples || [])].sort((x, y) => {
+                      const gA = parseInt((x.text.match(/Lớp\s*(\d+)/i) || [])[1] || "99", 10);
+                      const gB = parseInt((y.text.match(/Lớp\s*(\d+)/i) || [])[1] || "99", 10);
+                      return gA - gB;
+                    })
+                  : a.samples || [];
+
+              return (
+                <li key={a.key} className={cn("rounded-2xl p-4 ring-1", a.level === "warn" ? "bg-amber-50 ring-amber-200" : "bg-sky-50 ring-sky-200")}>
+                  <p className="font-bold text-slate-800">{a.title}</p>
+                  <p className="mt-0.5 text-sm text-slate-500">{a.hint}</p>
+                  {samples.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {samples.map((x, i) => (
+                        <li key={i}>
+                          <Link to={x.to} className="font-semibold text-primary hover:underline">
+                            {x.text}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Link to={a.to} className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-slate-600 hover:text-primary">
+                    Xử lý <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">

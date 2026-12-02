@@ -263,7 +263,7 @@ export default function AdminAccountsPage() {
             <Field label="Email" hint="Không bắt buộc — dùng để lấy lại mật khẩu.">
               <input type="email" className={inputClass} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
             </Field>
-            <Field label="Số điện thoại (phụ huynh)">
+            <Field label="Số điện thoại">
               <input className={inputClass} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
             </Field>
           </div>

@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import "@fontsource/nunito/vietnamese-500.css";
-import "@fontsource/nunito/latin-500.css";
+//import "@fontsource/nunito/latin-500.css";
 import "@fontsource/nunito/vietnamese-600.css";
 import "@fontsource/nunito/latin-600.css";
 import "@fontsource/nunito/vietnamese-700.css";

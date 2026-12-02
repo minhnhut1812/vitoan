@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import IdBadge from "../../components/common/IdBadge.jsx";
-import { Pencil, Trash2, X, Plus, Search, Eye, EyeOff, Copy, ChevronDown, CheckCircle2, Minus } from "lucide-react";
+import { Pencil, Trash2, X, Plus, Search, Eye, EyeOff, Copy, CopyPlus, ChevronDown, CheckCircle2, Minus } from "lucide-react";
 import { gradeService, subjectService, chapterService, lessonService, questionService, testService } from "../../api/services";
 import Button from "../../components/ui/Button.jsx";
 import CustomQuestionPanel from "../../components/admin/CustomQuestionPanel.jsx";
@@ -75,6 +75,7 @@ export default function AdminTestsPage() {
   const [loadingPool, setLoadingPool] = useState(false);
   const [loading, setLoading] = useState(true);
   const [perLessonN, setPerLessonN] = useState(3);
+  const [lessonRandomCounts, setLessonRandomCounts] = useState({});
   const [customs, setCustoms] = useState([]); // câu hỏi riêng của đề đang soạn
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -347,7 +348,10 @@ export default function AdminTestsPage() {
           onSubmit={handleSubmit}
           className="mt-6 space-y-3 rounded-2xl bg-white p-6 shadow-elevation-1 ring-1 ring-slate-100"
         >
-          <p className="font-display text-lg font-bold text-slate-800">{editingId ? "Sửa bài kiểm tra" : "Thêm bài kiểm tra"}</p>
+          <div className="flex flex-wrap items-center gap-2 font-display text-lg font-bold text-slate-800">
+            <span>{editingId ? "Sửa bài kiểm tra" : "Thêm bài kiểm tra"}</span>
+            {editingId && <IdBadge id={editingId} label="Bài kiểm tra" always />}
+          </div>
           {editingId && (
             <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700">
               Môn, lớp, loại đề và chủ đề/học kỳ đã cố định, không đổi được khi sửa. Muốn đổi hãy tạo đề mới.
@@ -546,26 +550,71 @@ export default function AdminTestsPage() {
             ) : (
               <div className="mt-2 max-h-80 space-y-4 overflow-y-auto rounded-xl border border-slate-100 p-3">
                 {questionPool.map(({ lesson, questions }) => {
-                  const allChecked = questions.every((q) => form.questions.includes(q._id));
+                  const allChecked = questions.length > 0 && questions.every((q) => form.questions.includes(q._id));
+                  const selectedInLessonCount = questions.filter((q) => form.questions.includes(q._id)).length;
+                  const currentN =
+                    lessonRandomCounts[lesson._id] !== undefined
+                      ? lessonRandomCounts[lesson._id]
+                      : Math.min(perLessonN, questions.length || 1);
+
                   return (
                     <div key={lesson._id}>
-                      <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 accent-primary"
-                          checked={allChecked}
-                          onChange={(e) => toggleAllInLesson(questions, e.target.checked)}
-                        />
-                        {lesson.title}
-                        <span className="font-normal text-slate-400">({questions.length} câu)</span>
-                        <button
-                          type="button"
-                          onClick={() => pickPerLesson(perLessonN, lesson._id)}
-                          className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 hover:bg-primary/10 hover:text-primary"
-                        >
-                          Lấy ngẫu nhiên {perLessonN} câu
-                        </button>
-                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-slate-700">
+                        <label className="flex cursor-pointer items-center gap-2 select-none">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-primary"
+                            checked={allChecked}
+                            onChange={(e) => toggleAllInLesson(questions, e.target.checked)}
+                          />
+                          <span>{lesson.title}</span>
+                          <span className="font-normal text-slate-400">({questions.length} câu)</span>
+                          {selectedInLessonCount > 0 && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+                              Đã chọn {selectedInLessonCount}
+                            </span>
+                          )}
+                        </label>
+                        <div className="flex items-center gap-1.5 text-xs font-normal" onClick={(e) => e.stopPropagation()}>
+                          <span className="text-slate-400">Lấy</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={questions.length}
+                            value={currentN}
+                            onChange={(e) => {
+                              const val = e.target.value === "" ? "" : Number(e.target.value);
+                              setLessonRandomCounts((prev) => ({ ...prev, [lesson._id]: val }));
+                            }}
+                            onBlur={(e) => {
+                              const val = Math.max(1, Math.min(questions.length, Number(e.target.value) || 1));
+                              setLessonRandomCounts((prev) => ({ ...prev, [lesson._id]: val }));
+                            }}
+                            className="w-12 rounded-lg border border-slate-200 px-1.5 py-0.5 text-center text-xs font-bold text-slate-700 focus:border-primary focus:outline-none"
+                            title="Số câu ngẫu nhiên cần lấy cho bài này"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const n = Math.max(1, Math.min(questions.length, Number(currentN) || perLessonN));
+                              pickPerLesson(n, lesson._id);
+                            }}
+                            className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary hover:text-white transition"
+                            title={`Lấy ngẫu nhiên ${currentN || perLessonN} câu của bài này`}
+                          >
+                            Lấy ngẫu nhiên {currentN || perLessonN} câu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleAllInLesson(questions, false)}
+                            disabled={selectedInLessonCount === 0}
+                            className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 disabled:hover:bg-slate-100 disabled:hover:text-slate-500 transition"
+                            title="Xóa hết các câu đã chọn của bài này"
+                          >
+                            Xóa hết{selectedInLessonCount > 0 ? ` (${selectedInLessonCount})` : ""}
+                          </button>
+                        </div>
+                      </div>
                       <div className="mt-1 ml-6 space-y-1">
                         {questions.map((q, idx) => (
                           <div key={q._id} className="text-sm text-slate-600">
@@ -710,12 +759,12 @@ export default function AdminTestsPage() {
                             <span className="text-slate-300">Chưa có</span>
                           )}
                         </span>
-                        <div className="flex justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1">
                           <Button variant="outline" onClick={() => toggleStatus(test)} title={test.isActive ? "Chuyển sang Nháp" : "Đưa vào sử dụng"}>
                             {test.isActive ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </Button>
                           <Button variant="outline" onClick={() => handleDuplicate(test)} title="Nhân bản đề (bản sao ở trạng thái Nháp)">
-                            <Copy className="h-4 w-4" />
+                            <CopyPlus className="h-4 w-4" />
                           </Button>
                           <Button variant="outline" onClick={() => startEdit(test)} title="Sửa đề">
                             <Pencil className="h-4 w-4" />

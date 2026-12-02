@@ -62,12 +62,28 @@ function Sidebar({ onNavigate }) {
       </nav>
 
       <div className="m-3 rounded-2xl bg-white/[0.07] p-3">
-        <div className="flex items-center gap-3">
-          <UserAvatar user={user} size="h-10 w-10" showVip={false} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-black">{user?.fullName}</p>
-            <p className="truncate text-xs text-white/50">@{user?.username}</p>
-          </div>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/ho-so"
+            onClick={onNavigate}
+            title="Xem hồ sơ cá nhân"
+            className="group flex min-w-0 flex-1 items-center gap-2.5 transition hover:opacity-95 active:scale-[0.98]"
+          >
+            <UserAvatar user={user} size="h-10 w-10" showVip={false} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-black transition-colors group-hover:text-emerald-300">{user?.fullName}</p>
+              <p className="truncate text-xs text-white/50">@{user?.username}</p>
+            </div>
+          </Link>
+          <Link
+            to="/ho-so"
+            onClick={onNavigate}
+            title="Hồ sơ cá nhân"
+            aria-label="Hồ sơ cá nhân"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white active:scale-90"
+          >
+            <User className="h-4.5 w-4.5" />
+          </Link>
           <button
             type="button"
             onClick={logout}
