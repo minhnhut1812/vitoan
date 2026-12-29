@@ -1,0 +1,800 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+#root {
+  height: 100%;
+}
+
+/* Thanh cuộn thống nhất toàn site: thanh của cả trang to hơn, thanh của khung cuộn bên trong (danh sách, chat) mảnh hơn */
+html {
+  scrollbar-width: auto;
+  scrollbar-color: #b6bff5 #eef0ff;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c7cdf5 transparent;
+}
+/* Giao diện to dần theo màn hình: mọi cỡ chữ, nút, thẻ dùng rem nên phóng theo cỡ chữ gốc.
+   Màn hình rộng → chữ và hình lớn hơn cho các bé dễ nhìn, nội dung lấp gần kín bề ngang. */
+html {
+  font-size: 16px;
+}
+@media (min-width: 1600px) {
+  html {
+    font-size: 17px;
+  }
+}
+@media (min-width: 1800px) {
+  html {
+    font-size: 18px;
+  }
+}
+@media (min-width: 2200px) {
+  html {
+    font-size: 20px;
+  }
+}
+html {
+  overflow-x: clip;
+  /* Luôn chừa chỗ cho thanh cuộn: trang ngắn/dài đều không bị dịch ngang khi chuyển trang. */
+  scrollbar-gutter: stable;
+}
+
+/* Biến đổ bóng cho shadow-elevation-1/2 (xem tailwind.config.js) */
+:root {
+  /* Phong cách hiện đại (giống trang chủ): bóng mềm, không viền */
+  /* Claymorphism: bóng đôi, viền sáng bên trong như khối đất sét mềm */
+  --elev-1: inset 0 2px 0 rgb(255 255 255 / 0.9), inset 0 -3px 0 rgb(37 99 235 / 0.07), 0 10px 22px -12px rgb(30 64 175 / 0.32);
+  --elev-2: inset 0 2px 0 rgb(255 255 255 / 0.9), inset 0 -4px 0 rgb(37 99 235 / 0.08), 0 20px 40px -18px rgb(30 64 175 / 0.4);
+}
+.admin-ui {
+  --elev-1: 0 0 0 1px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
+  --elev-2: 0 0 0 1px rgb(15 23 42 / 0.06), 0 8px 16px -4px rgb(15 23 42 / 0.12);
+}
+
+/* Ngăn kéo menu quản trị trên điện thoại */
+@keyframes admin-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+.admin-drawer {
+  animation: admin-drawer-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body {
+  @apply text-slate-800 antialiased;
+  /* Nền chung mọi trang: hình sticker học đường (chữ, số, ngôi sao, mây…) phủ lên nền gradient pastel */
+  background-color: #eff6ff;
+  /* Nền sạch: chỉ một dải xanh rất nhạt để thẻ trắng nổi lên, bỏ hình sticker gây rối mắt */
+  background-image: linear-gradient(180deg, #e6f0ff 0%, #f3f7ff 320px, #f6f9ff 100%);
+  background-attachment: fixed;
+  font-family: "Nunito", system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+/* Khung trang dùng chung cho mọi trang học sinh: cùng độ rộng với header/footer,
+   lề đều, không để khoảng trống thừa trên/dưới. */
+
+/* ===== Tinh chỉnh chữ, nhịp và tương tác nhỏ ===== */
+html {
+  /* Neo trang không bị thanh menu dính che mất tiêu đề */
+  scroll-padding-top: 5.5rem;
+}
+/* Tiêu đề: sát hơn một chút, cân đều dòng; đoạn văn không chừa một chữ lẻ ở dòng cuối */
+.font-display {
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+/* Số đổi liên tục (điểm, đồng hồ, tỉ số) giữ bề ngang cố định để không nhảy */
+.tnum, time, [data-tnum] { font-variant-numeric: tabular-nums; }
+/* Nút nhấn xuống 0.96 cho mọi nút chưa tự khai báo; nút bị khóa thì đứng yên */
+button:not(:disabled):not([class*="active:scale"]):active,
+[role="button"]:not([aria-disabled="true"]):not([class*="active:scale"]):active {
+  scale: 0.96;
+}
+button:disabled:active, [aria-disabled="true"]:active {
+  --tw-scale-x: 1;
+  --tw-scale-y: 1;
+  scale: 1;
+}
+/* Xuất hiện lần lượt: dùng cho các khối trang chủ, cách nhau 100ms */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+.rise {
+  animation: rise-in 0.3s ease-out both;
+  animation-delay: calc(var(--i, 0) * 100ms);
+}
+
+/* ===== Hiệu ứng nền theo mùa / lễ hội (Noel, Tết, Trung thu, Xuân/Hạ/Thu) ===== */
+@keyframes season-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--p-opacity, 0.85);
+  }
+  90% {
+    opacity: var(--p-opacity, 0.85);
+  }
+  100% {
+    transform: translate3d(var(--p-drift, 40px), 110vh, 0) rotate(var(--p-rot, 320deg));
+    opacity: 0;
+  }
+}
+
+@keyframes season-float {
+  0% {
+    transform: translate3d(0, 108vh, 0) scale(0.85);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--p-opacity, 0.65);
+  }
+  88% {
+    opacity: var(--p-opacity, 0.65);
+  }
+  100% {
+    transform: translate3d(var(--p-drift, 28px), -12vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes season-sway {
+  0%, 100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+.season-fall {
+  animation: season-fall var(--p-dur, 12s) linear infinite;
+  animation-delay: var(--p-delay, 0s);
+  will-change: transform, opacity;
+}
+
+.season-float {
+  animation: season-float var(--p-dur, 14s) ease-in-out infinite;
+  animation-delay: var(--p-delay, 0s);
+  will-change: transform, opacity;
+}
+
+.season-sway {
+  transform-origin: top center;
+  animation: season-sway 4.2s ease-in-out infinite;
+}
+
+/* ===== Hoạt họa 3D nhẹ cho Game Nông Trại Trên Mây ===== */
+@keyframes farm-sway {
+  0%, 100% {
+    transform: rotate(-3.2deg) scaleY(1);
+  }
+  50% {
+    transform: rotate(3.2deg) scaleY(1.03);
+  }
+}
+
+@keyframes farm-breathe {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.035);
+  }
+}
+
+@keyframes farm-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes farm-buzz {
+  0%, 100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate(5px, -5px) rotate(6deg);
+  }
+  50% {
+    transform: translate(-3px, -8px) rotate(-4deg);
+  }
+  75% {
+    transform: translate(-6px, -2px) rotate(5deg);
+  }
+}
+
+@keyframes farm-windmill {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes farm-cloud {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(22px);
+  }
+}
+
+@keyframes farm-pop-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -34px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -52px) scale(0.92);
+  }
+}
+
+.farm-sway {
+  transform-origin: bottom center;
+  animation: farm-sway 3.6s ease-in-out infinite;
+}
+
+.farm-breathe {
+  transform-origin: bottom center;
+  animation: farm-breathe 2.6s ease-in-out infinite;
+}
+
+.farm-float {
+  animation: farm-float 2.2s ease-in-out infinite;
+}
+
+.farm-buzz {
+  animation: farm-buzz 1.8s ease-in-out infinite;
+}
+
+.farm-windmill {
+  transform-origin: center;
+  animation: farm-windmill 18s linear infinite;
+}
+
+.farm-cloud {
+  animation: farm-cloud 16s ease-in-out infinite;
+}
+
+.farm-pop-rise {
+  animation: farm-pop-rise 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-fall,
+  .season-float,
+  .season-sway,
+  .farm-sway,
+  .farm-breathe,
+  .farm-float,
+  .farm-buzz,
+  .farm-windmill,
+  .farm-cloud {
+    animation: none !important;
+  }
+}
+
+@layer components {
+  .page {
+    @apply mx-auto w-full max-w-[92rem] lg:px-8 px-4 py-5 sm:px-6;
+    animation: hien-dan 0.25s ease-out;
+  }
+  /* Tải nhanh thì không kịp thấy vòng xoay, đỡ cảm giác chớp trang */
+  .spinner {
+    animation: spin 1s linear infinite, hien-dan 0.2s ease-out 0.3s backwards;
+  }
+  @keyframes hien-dan {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .page-title {
+    @apply font-display text-h2 text-slate-800;
+  }
+  /* Tiêu đề mục dạng nhãn tròn viền mực — giống "★ Lộ trình" ở trang chủ */
+  /* Tiêu đề mục: chữ đậm + icon 3D, không khung */
+  .section-title {
+    @apply inline-flex w-fit items-center gap-2.5 font-display text-2xl font-black;
+    color: #0b2340;
+  }
+  .section-title > img,
+  .section-title > svg {
+    @apply h-8 w-8;
+  }
+  /* Nút tab / bộ lọc tròn — giống AnimePill */
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 font-black text-slate-500 shadow-sm ring-1 ring-slate-200 transition hover:text-slate-800 hover:ring-slate-300;
+  }
+  .pill-active {
+    @apply bg-gradient-to-r from-primary to-sky-500 text-white shadow-[0_6px_16px_-8px_rgba(37,99,235,0.8)] ring-0 hover:text-white;
+  }
+}
+
+.font-display {
+  font-family: "Baloo 2", "Nunito", system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+/* Truy cập: viền focus rõ cho người dùng bàn phím, con trỏ tay cho mọi thứ bấm được */
+:where(a, button, [role="button"], summary, select, input, textarea):focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
+:where(button:not(:disabled), [role="button"], summary, label[for], select) {
+  cursor: pointer;
+}
+/* Người dùng tắt hiệu ứng chuyển động trong hệ điều hành → bỏ hoạt ảnh */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animate-toast-progress {
+  transform-origin: left;
+  animation: toast-progress linear forwards;
+}
+
+/* Chấm icon của thông báo bật nhẹ khi hiện */
+@keyframes toast-dot-pop {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.toast-dot {
+  animation: toast-dot-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 0.08s both;
+}
+
+/* Owl mascot animations */
+@keyframes owl-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.owl-float {
+  animation: owl-float 3.2s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes owl-wing-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-12deg);
+  }
+}
+
+@keyframes owl-wing-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+.owl-wing-left {
+  transform-box: fill-box;
+  transform-origin: top right;
+  animation: owl-wing-left 1.6s ease-in-out infinite;
+}
+
+.owl-wing-right {
+  transform-box: fill-box;
+  transform-origin: top left;
+  animation: owl-wing-right 1.6s ease-in-out infinite;
+}
+
+@keyframes owl-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+.owl-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: owl-blink 4.5s ease-in-out infinite;
+}
+
+@keyframes owl-cap {
+  0%,
+  100% {
+    transform: translate(120px, 46px) rotate(-8deg);
+  }
+  50% {
+    transform: translate(120px, 46px) rotate(-4deg);
+  }
+}
+
+.owl-cap {
+  animation: owl-cap 3.2s ease-in-out infinite;
+}
+
+.owl-wing-cover {
+  transform-box: fill-box;
+  transform-origin: top center;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes owl-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px) rotate(-3deg);
+  }
+  40% {
+    transform: translateX(7px) rotate(3deg);
+  }
+  60% {
+    transform: translateX(-5px) rotate(-2deg);
+  }
+  80% {
+    transform: translateX(4px) rotate(1deg);
+  }
+}
+
+.owl-shake {
+  animation: owl-shake 0.5s ease-in-out;
+}
+
+/* Owl hero (homepage) */
+@keyframes owl-hero-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.05);
+  }
+}
+
+.owl-hero-glow {
+  animation: owl-hero-glow 3.6s ease-in-out infinite;
+}
+
+@keyframes owl-hero-sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.6) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1) rotate(20deg);
+  }
+}
+
+.owl-hero-sparkle {
+  animation-name: owl-hero-sparkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* Playful, kid-friendly motion utilities used across the site */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pop-in {
+  animation: pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(-8deg) scale(1.06);
+  }
+  75% {
+    transform: rotate(8deg) scale(1.06);
+  }
+}
+
+.group:hover .group-hover\:animate-wiggle {
+  animation: wiggle 0.5s ease-in-out;
+}
+
+@keyframes bounce-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.animate-bounce-soft {
+  animation: bounce-soft 2.4s ease-in-out infinite;
+}
+
+@keyframes cloud-drift {
+  0% {
+    transform: translateX(-16px);
+  }
+  50% {
+    transform: translateX(16px);
+  }
+  100% {
+    transform: translateX(-16px);
+  }
+}
+
+.animate-cloud-drift {
+  animation: cloud-drift 10s ease-in-out infinite;
+}
+
+@keyframes blob-float {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(14px, -18px) scale(1.06);
+  }
+  66% {
+    transform: translate(-12px, 12px) scale(0.96);
+  }
+}
+
+.animate-blob-float {
+  animation: blob-float 9s ease-in-out infinite;
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 7s linear infinite;
+}
+
+@keyframes badge-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(0 177 79 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgb(0 177 79 / 0);
+  }
+}
+
+.animate-badge-pulse {
+  animation: badge-pulse 2.2s ease-in-out infinite;
+}
+
+/* Popup kết quả câu hỏi */
+@keyframes feedback-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes feedback-pop-in {
+  0% { opacity: 0; transform: translateY(24px) scale(0.96); }
+  70% { opacity: 1; transform: translateY(-4px) scale(1.01); }
+  100% { transform: translateY(0) scale(1); }
+}
+.feedback-fade { animation: feedback-fade-in 0.18s ease-out; }
+.feedback-pop { animation: feedback-pop-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@media (prefers-reduced-motion: reduce) {
+  .feedback-fade, .feedback-pop { animation: none; }
+}
+
+
+/* ===== Trang giới thiệu: hiệu ứng ===== */
+.reveal { opacity: 0; transform: translateY(28px) scale(0.98); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.reveal-in { opacity: 1; transform: none; }
+@keyframes word-flip {
+  0% { opacity: 0; transform: translateY(60%) rotateX(-80deg); }
+  60% { opacity: 1; transform: translateY(-6%) rotateX(8deg); }
+  100% { opacity: 1; transform: none; }
+}
+.word-flip { animation: word-flip 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-origin: 50% 100%; }
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) rotate(-6deg); }
+  33% { transform: translate(6px, -14px) rotate(4deg); }
+  66% { transform: translate(-6px, -6px) rotate(-2deg); }
+}
+.drift { animation: drift 7s ease-in-out infinite; }
+@keyframes twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.6) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.15) rotate(20deg); }
+}
+.twinkle { animation: twinkle 2.6s ease-in-out infinite; }
+@keyframes confetti-fly {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) * -1 + 260px)) rotate(var(--r)); opacity: 0; }
+}
+@keyframes confetti-up {
+  0% { transform: translate(0, 0) rotate(0) scale(0.4); opacity: 1; }
+  45% { transform: translate(calc(var(--x) * 0.8), var(--y)) rotate(calc(var(--r) * 0.5)) scale(1); opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) + 320px)) rotate(var(--r)); opacity: 0; }
+}
+.confetti-piece { animation: confetti-up 2.2s cubic-bezier(0.2, 0.7, 0.4, 1) both; }
+@keyframes shine {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  60%, 100% { transform: translateX(260%) skewX(-20deg); }
+}
+.btn-shine { position: relative; overflow: hidden; }
+.btn-shine::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); animation: shine 3.2s ease-in-out infinite; }
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(211, 60, 45, 0.55); }
+  50% { box-shadow: 0 0 0 10px rgba(211, 60, 45, 0); }
+}
+.glow-pulse { animation: glow-pulse 2.2s ease-in-out infinite; }
+@keyframes blob-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(30px, -20px) scale(1.12); }
+}
+.blob-drift { animation: blob-drift 12s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .word-flip, .drift, .twinkle, .confetti-piece, .btn-shine::after, .glow-pulse, .blob-drift { animation: none; }
+}
+
+
+/* ================= Phong cách anime (trang Nhiệm vụ / điểm danh) ================= */
+.anime-sky {
+  background:
+    radial-gradient(120% 90% at 85% 0%, rgba(255, 255, 255, 0.55) 0%, transparent 45%),
+    linear-gradient(135deg, #ff9ed1 0%, #c59bff 45%, #7cc7ff 100%);
+}
+.anime-rays { position: absolute; inset: -60%; pointer-events: none; opacity: 0.35;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.9) 0deg 4deg, transparent 4deg 16deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 12%, #000 55%); mask-image: radial-gradient(circle, transparent 12%, #000 55%);
+  animation: anime-spin 60s linear infinite; }
+@keyframes anime-spin { to { transform: rotate(360deg); } }
+.anime-dots { background-image: radial-gradient(rgba(255, 255, 255, 0.45) 1.5px, transparent 1.6px); background-size: 14px 14px; }
+.anime-title { color: #fff; -webkit-text-stroke: 7px #2b1a4a; paint-order: stroke fill; text-shadow: 0 5px 0 #2b1a4a; letter-spacing: 0.02em; }
+.anime-title-sm { color: #fff; -webkit-text-stroke: 5px #2b1a4a; paint-order: stroke fill; text-shadow: 0 3px 0 #2b1a4a; }
+.anime-bubble { position: relative; background: #fff; border: 3px solid #2b1a4a; border-radius: 22px; box-shadow: 0 4px 0 0 #2b1a4a; }
+.anime-bubble::after { content: ""; position: absolute; left: -14px; bottom: 16px; width: 18px; height: 18px; background: #fff;
+  border-left: 3px solid #2b1a4a; border-bottom: 3px solid #2b1a4a; transform: skewY(35deg) rotate(20deg); border-bottom-left-radius: 4px; }
+@keyframes anime-twinkle { 0%, 100% { transform: scale(0.6) rotate(0deg); opacity: 0.4; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
+.anime-twinkle { animation: anime-twinkle 2.4s ease-in-out infinite; display: inline-block; }
+@keyframes anime-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
+.anime-float { animation: anime-float 3.2s ease-in-out infinite; }
+@keyframes anime-glow { 0%, 100% { box-shadow: 0 0 0 3px #ffd43b, 0 0 18px 4px rgba(255, 212, 59, 0.7), 0 6px 0 0 #2b1a4a; }
+  50% { box-shadow: 0 0 0 3px #ffd43b, 0 0 30px 10px rgba(255, 212, 59, 0.95), 0 6px 0 0 #2b1a4a; } }
+.anime-glow { animation: anime-glow 1.6s ease-in-out infinite; }
+@keyframes anime-stamp { 0% { transform: scale(2.4) rotate(-30deg); opacity: 0; } 60% { transform: scale(0.9) rotate(-14deg); opacity: 1; } 100% { transform: scale(1) rotate(-14deg); opacity: 1; } }
+.anime-stamp { animation: anime-stamp 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both; border: 3px solid #e03131; color: #e03131; background: rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 0 0 2px rgba(224, 49, 49, 0.25); }
+@keyframes anime-stripes { to { background-position: 28px 0; } }
+.anime-stripes { background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.35) 0 7px, transparent 7px 14px); background-size: 28px 100%; animation: anime-stripes 0.9s linear infinite; }
+@keyframes anime-pop { 0% { transform: scale(0.3); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.anime-pop { animation: anime-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.anime-card { box-shadow: 0 2px 4px rgb(11 35 64 / 0.04), 0 18px 44px -20px rgb(11 35 64 / 0.3); }
+@media (prefers-reduced-motion: reduce) {
+  .anime-rays, .anime-twinkle, .anime-float, .anime-glow, .anime-stripes { animation: none; }
+}
+
+
+/* Lơ lửng nhẹ cho hình 3D (trang chủ khách) */
+@keyframes float-soft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { [class*="float-soft"] { animation: none !important; } }
+
+/* Màu tên chuyển sắc có ánh chạy (quà "Màu tên") */
+@keyframes name-shine {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
+.name-shine {
+  background-size: 200% auto;
+  animation: name-shine 2.5s ease-in-out infinite alternate;
+}
+
+/* Vệt sáng lướt qua thẻ quà Huyền thoại */
+@keyframes reward-shine {
+  0%, 60% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+.reward-shine {
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.75) 50%, transparent 100%);
+  width: 45%;
+  animation: reward-shine 3.2s ease-in-out infinite;
+}
+
+/* Bảng nhiều cột trên màn hẹp: bỏ tiêu đề, mỗi dòng thành một khối, ô đầu chiếm cả hàng. */
+@media (max-width: 767px) {
+  .stack-table, .stack-table tbody { display: block; }
+  .stack-table thead { display: none; }
+  .stack-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.75rem; padding: 0.75rem; }
+  .stack-table td { display: block; padding: 0; text-align: left; }
+  .stack-table td:first-child { flex-basis: 100%; }
+  .stack-table td:last-child { margin-left: auto; }
+}

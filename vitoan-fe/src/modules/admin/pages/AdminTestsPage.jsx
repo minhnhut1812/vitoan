@@ -1,0 +1,437 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import IdBadge from "../../../components/common/IdBadge.jsx";
+import { Pencil, Trash2, Plus, Search, Eye, EyeOff, CopyPlus, ChevronDown, Download } from "lucide-react";
+import { gradeService, subjectService, chapterService, lessonService, questionService, testService } from "../../../api/services";
+import Button from "../../../components/ui/Button.jsx";
+import { exportQuestionsXlsx } from "../components/QuestionImportDialog.jsx";
+import Spinner from "../../../components/ui/Spinner.jsx";
+import { cn } from "../../../lib/utils";
+import { AdminHeader, adminPageClass } from "../components/adminUi.jsx";
+import { useDialog } from "../../../context/DialogContext.jsx";
+import { EMPTY_FORM, inputClass, filterSelectClass, TEST_TYPE_LABEL, LEVEL_LABEL } from "../components/testShared.jsx";
+import TestForm from "../components/TestForm.jsx";
+
+export default function AdminTestsPage() {
+  const dialog = useDialog();
+  const [grades, setGrades] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [chapters, setChapters] = useState([]);
+  const [tests, setTests] = useState([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [questionPool, setQuestionPool] = useState([]);
+  const [loadingPool, setLoadingPool] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [perLessonN, setPerLessonN] = useState(3);
+  const [lessonRandomCounts, setLessonRandomCounts] = useState({});
+  const [customs, setCustoms] = useState([]); // câu hỏi riêng của đề đang soạn
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [error, setError] = useState("");
+  const [openDetail, setOpenDetail] = useState({}); // id câu hỏi đang mở xem chi tiết
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editParam = searchParams.get("edit");
+  const [search, setSearch] = useState("");
+  const [filterType, setFilterType] = useState("");
+  const [filterSubject, setFilterSubject] = useState("");
+  const [filterGrade, setFilterGrade] = useState("");
+  const [filterLevel, setFilterLevel] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+
+  async function loadTests() {
+    setLoadingList(true);
+    const res = await testService.list({
+      search: search || undefined,
+      testType: filterType || undefined,
+      subject: filterSubject || undefined,
+      grade: filterGrade || undefined,
+      level: filterLevel || undefined,
+      status: filterStatus || undefined,
+    });
+    const TYPE_ORDER = { topic: 0, midterm: 1, final: 2 };
+    setTests(
+      [...res.data].sort(
+        (x, y) =>
+          (x.grade?.order ?? 0) - (y.grade?.order ?? 0) ||
+          (x.subject?.name || "").localeCompare(y.subject?.name || "", "vi") ||
+          (TYPE_ORDER[x.testType] ?? 0) - (TYPE_ORDER[y.testType] ?? 0) ||
+          (x.semester || 1) - (y.semester || 1) ||
+          (x.chapter?.order ?? 0) - (y.chapter?.order ?? 0) ||
+          x.title.localeCompare(y.title, "vi")
+      )
+    );
+    setLoadingList(false);
+  }
+
+  useEffect(() => {
+    Promise.all([gradeService.list(), subjectService.list()]).then(([gradesRes, subjectsRes]) => {
+      setGrades(gradesRes.data);
+      // Khối đang triển khai là Lớp 1: mặc định lọc theo lớp đầu tiên.
+      setFilterGrade([...gradesRes.data].sort((x, y) => (x.order || 0) - (y.order || 0))[0]?._id || "");
+      setSubjects(subjectsRes.data);
+      setLoading(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(loadTests, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, filterType, filterSubject, filterGrade, filterLevel, filterStatus]);
+
+  useEffect(() => {
+    if (!form.subject || !form.grade) {
+      setChapters([]);
+      return;
+    }
+    chapterService.list({ subject: form.subject, grade: form.grade }).then((res) => setChapters(res.data));
+  }, [form.subject, form.grade]);
+
+  useEffect(() => {
+    if (!form.subject || !form.grade) {
+      setQuestionPool([]);
+      return;
+    }
+    if (form.testType === "topic" && !form.chapter) {
+      setQuestionPool([]);
+      return;
+    }
+    setLoadingPool(true);
+    const filter = { subject: form.subject, grade: form.grade };
+    if (form.testType === "topic") filter.chapter = form.chapter;
+    // Đề giữa kỳ/cuối kỳ: chỉ lấy câu hỏi của các chủ đề thuộc học kỳ đã chọn.
+    const semesterChapterIds = new Set(chapters.filter((c) => (c.semester || 1) === form.semester).map((c) => c._id));
+    lessonService.list(filter).then(async (lessonsRes) => {
+      const lessons =
+        form.testType === "topic" ? lessonsRes.data : lessonsRes.data.filter((l) => semesterChapterIds.has(l.chapter));
+      const withQuestions = await Promise.all(
+        lessons.map(async (lesson) => ({
+          lesson,
+          questions: (await questionService.listByLesson(lesson._id)).data,
+        }))
+      );
+      setQuestionPool(withQuestions.filter((g) => g.questions.length > 0));
+      setLoadingPool(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.subject, form.grade, form.testType, form.chapter, form.semester, chapters]);
+
+  async function copyFromTest(testId) {
+    if (!testId) return;
+    const res = await testService.getOne(testId);
+    const ids = res.data.questions.map((q) => q._id);
+    setForm((f) => ({ ...f, questions: [...new Set([...f.questions, ...ids])] }));
+  }
+
+  // Chọn nhanh ngẫu nhiên n câu từ kho câu hỏi đang hiển thị (rải đều các bài học).
+  async function pickRandom(n) {
+    const all = questionPool.flatMap((g) => g.questions.map((q) => q._id));
+    const shuffled = [...all].sort(() => Math.random() - 0.5);
+    setForm((f) => ({ ...f, questions: shuffled.slice(0, n) }));
+  }
+
+  function pickPerLesson(n, onlyLessonId) {
+    setForm((f) => {
+      let keep = f.questions;
+      const picked = [];
+      for (const { lesson, questions } of questionPool) {
+        if (onlyLessonId && lesson._id !== onlyLessonId) continue;
+        const ids = questions.map((q) => q._id);
+        keep = keep.filter((id) => !ids.includes(id));
+        picked.push(...[...ids].sort(() => Math.random() - 0.5).slice(0, n));
+      }
+      return { ...f, questions: [...keep, ...picked] };
+    });
+  }
+
+  // Đến từ ô tra cứu ID (?edit=<testId>) → mở luôn form sửa bài kiểm tra đó.
+  useEffect(() => {
+    if (!editParam || loadingList) return;
+    const t = tests.find((x) => x._id === editParam);
+    if (t) {
+      startEdit(t);
+      setSearchParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam, loadingList]);
+
+  async function startEdit(test) {
+    setEditingId(test._id);
+    setShowForm(true);
+    setForm({
+      title: test.title,
+      testType: test.testType,
+      subject: test.subject?._id || test.subject,
+      grade: test.grade?._id || test.grade,
+      chapter: test.chapter?._id || test.chapter || "",
+      semester: test.semester || 1,
+      level: test.level,
+      timeLimitSeconds: test.timeLimitSeconds || 0,
+      questions: [],
+    });
+    testService.getOne(test._id).then((res) => {
+      setForm((f) => ({ ...f, questions: res.data.questions.map((q) => q._id) }));
+      setCustoms(res.data.questions.filter((q) => q.testOnly));
+    });
+  }
+
+  async function resetForm() {
+    setEditingId(null);
+    setShowForm(false);
+    setForm(EMPTY_FORM);
+    setCustoms([]);
+    setError("");
+  }
+
+  async function toggleQuestion(id) {
+    setForm((f) => ({
+      ...f,
+      questions: f.questions.includes(id) ? f.questions.filter((q) => q !== id) : [...f.questions, id],
+    }));
+  }
+
+  async function toggleAllInLesson(lessonQuestions, checked) {
+    const ids = lessonQuestions.map((q) => q._id);
+    setForm((f) => ({
+      ...f,
+      questions: checked ? Array.from(new Set([...f.questions, ...ids])) : f.questions.filter((q) => !ids.includes(q)),
+    }));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError("");
+    if (form.testType === "topic" && !form.chapter) {
+      setError("Vui lòng chọn chủ đề cho bài kiểm tra theo chủ đề");
+      return;
+    }
+    if (form.questions.length === 0) {
+      setError("Chọn ít nhất 1 câu hỏi cho bài kiểm tra");
+      return;
+    }
+    if (form.questions.length < 8 && form.isActive !== false) {
+      const ok = await dialog.confirm({
+        message: `Đề này mới có ${form.questions.length} câu — quá ngắn nên điểm khó phản ánh đúng năng lực. Vẫn lưu và cho học sinh làm?`,
+        confirmText: "Vẫn lưu",
+        cancelText: "Chọn thêm câu",
+      });
+      if (!ok) return;
+    }
+    try {
+      const payload = { ...form, chapter: form.testType === "topic" ? form.chapter : null };
+      if (editingId) {
+        await testService.update(editingId, payload);
+      } else {
+        await testService.create(payload);
+      }
+      resetForm();
+      await loadTests();
+    } catch (err) {
+      setError(err.apiMessage || "Có lỗi xảy ra");
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!(await dialog.confirm({ message: "Xóa bài kiểm tra này?", danger: true, confirmText: "Xoá" }))) return;
+    await testService.remove(id);
+    await loadTests();
+  }
+
+  async function handleDuplicate(test) {
+    await testService.duplicate(test._id);
+    await loadTests();
+  }
+
+  // Xuất câu hỏi và đáp án của một đề ra Excel để in hoặc lưu trữ.
+  async function handleExport(test) {
+    try {
+      const res = await testService.getOne(test._id);
+      const name = test.title.replace(/[\\/:*?"<>|]+/g, "").trim().slice(0, 60) || "de-kiem-tra";
+      await exportQuestionsXlsx(res.data.questions, `${name}.xlsx`);
+    } catch (err) {
+      setError(err.apiMessage || "Không xuất được đề");
+    }
+  }
+
+  const [collapsed, setCollapsed] = useState({});
+
+  const groups = (() => {
+    const map = new Map();
+    for (const t of tests) {
+      const key = `${t.grade?.name || ""}|${t.subject?.name || ""}|${t.testType}`;
+      if (!map.has(key)) map.set(key, { key, title: `${t.grade?.name || ""} · ${t.subject?.name || ""} — ${TEST_TYPE_LABEL[t.testType]}`, items: [] });
+      map.get(key).items.push(t);
+    }
+    return [...map.values()];
+  })();
+
+  async function toggleStatus(test) {
+    await testService.update(test._id, { isActive: !test.isActive });
+    await loadTests();
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
+  return (
+    <div className={adminPageClass}>
+      <AdminHeader
+        className="mb-0"
+        title="Bài kiểm tra"
+        subtitle="Tạo đề theo chủ đề, giữa kỳ, cuối kỳ cho từng lớp và môn."
+        actions={
+          <Button
+            onClick={() => {
+              resetForm();
+              setShowForm(true);
+            }}
+          >
+            <Plus className="h-4 w-4" /> Thêm bài kiểm tra
+          </Button>
+        }
+      />
+
+      {showForm && (
+        <TestForm chapters={chapters} copyFromTest={copyFromTest} customs={customs} editingId={editingId} error={error} form={form} grades={grades} handleSubmit={handleSubmit} lessonRandomCounts={lessonRandomCounts} loadingPool={loadingPool} openDetail={openDetail} perLessonN={perLessonN} pickPerLesson={pickPerLesson} pickRandom={pickRandom} questionPool={questionPool} resetForm={resetForm} setCustoms={setCustoms} setForm={setForm} setLessonRandomCounts={setLessonRandomCounts} setOpenDetail={setOpenDetail} setPerLessonN={setPerLessonN} subjects={subjects} tests={tests} toggleAllInLesson={toggleAllInLesson} toggleQuestion={toggleQuestion} />
+      )}
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className={`${inputClass} pl-9`}
+            placeholder="Tìm theo tên bài kiểm tra"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <select className={filterSelectClass} value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
+          <option value="">Tất cả môn</option>
+          {subjects.map((s) => (
+            <option key={s._id} value={s._id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <select className={filterSelectClass} value={filterGrade} onChange={(e) => setFilterGrade(e.target.value)}>
+          <option value="">Tất cả lớp</option>
+          {grades.map((g) => (
+            <option key={g._id} value={g._id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+        <select className={filterSelectClass} value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+          <option value="">Tất cả loại</option>
+          <option value="topic">Theo chủ đề</option>
+          <option value="midterm">Giữa kỳ</option>
+          <option value="final">Cuối kỳ</option>
+        </select>
+        <select className={filterSelectClass} value={filterLevel} onChange={(e) => setFilterLevel(e.target.value)}>
+          <option value="">Tất cả mức độ</option>
+          <option value="easy">Dễ</option>
+          <option value="medium">Trung bình</option>
+          <option value="hard">Khó</option>
+        </select>
+        <select className={filterSelectClass} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+          <option value="">Tất cả trạng thái</option>
+          <option value="published">Đang dùng</option>
+          <option value="draft">Nháp</option>
+        </select>
+      </div>
+
+      {loadingList ? (
+        <div className="mt-8 flex justify-center">
+          <Spinner />
+        </div>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {groups.map((g) => (
+            <section key={g.key} className="overflow-clip rounded-2xl bg-white shadow-elevation-1 ring-1 ring-slate-100">
+              <button
+                type="button"
+                onClick={() => setCollapsed((c) => ({ ...c, [g.key]: !c[g.key] }))}
+                className="flex w-full items-center gap-2 bg-slate-50 px-4 py-3 text-left"
+              >
+                <ChevronDown className={cn("h-4 w-4 text-slate-400 transition", collapsed[g.key] && "-rotate-90")} />
+                <span className="flex-1 font-display font-black text-slate-800">{g.title}</span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-500">{g.items.length} đề</span>
+                <span className="hidden rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-700 sm:inline">
+                  {g.items.filter((t) => !t.isActive).length > 0 && `${g.items.filter((t) => !t.isActive).length} nháp`}
+                </span>
+              </button>
+              {!collapsed[g.key] && (
+                <div className="divide-y divide-slate-100">
+                  <div className="hidden grid-cols-[minmax(0,1fr)_80px_80px_160px_232px] gap-3 px-4 py-2 text-xs font-black uppercase tracking-wide text-slate-400 xl:grid">
+                    <span>Tên đề · phạm vi</span>
+                    <span>Số câu</span>
+                    <span>Thời gian</span>
+                    <span>Học sinh làm</span>
+                    <span className="text-right">Thao tác</span>
+                  </div>
+                  {g.items.map((test) => {
+                    const st = test.adminStats;
+                    return (
+                      <div key={test._id} className="grid grid-cols-1 items-center gap-x-3 gap-y-1 px-4 py-3 xl:grid-cols-[minmax(0,1fr)_80px_80px_160px_232px]">
+                        <div className="min-w-0">
+                          <p className="flex flex-wrap items-center gap-2 font-bold text-slate-800">
+                            <span className="break-words">{test.title}</span>
+                            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold", test.isActive ? "bg-primary/10 text-primary" : "bg-amber-100 text-amber-700")}>
+                              {test.isActive ? "Đang dùng" : "Nháp"}
+                            </span>
+                            {test.questionCount < 8 && <span className="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">Quá ngắn</span>}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {test.chapter?.title || `Học kỳ ${test.semester || 1}`} · {LEVEL_LABEL[test.level]} <IdBadge id={test._id} label="KT" always />
+                          </p>
+                        </div>
+                        <span className={cn("text-sm font-semibold", test.questionCount < 8 ? "text-rose-600" : "text-slate-700")}>{test.questionCount} câu</span>
+                        <span className="text-sm text-slate-600">{test.timeLimitSeconds > 0 ? `${Math.round(test.timeLimitSeconds / 60)} phút` : "Tự do"}</span>
+                        <span className="text-sm text-slate-600">
+                          {st && st.attempts > 0 ? (
+                            <>
+                              <b>{st.attempts}</b> lượt · TB <b className={st.avgPercent >= 80 ? "text-emerald-600" : st.avgPercent >= 50 ? "text-amber-600" : "text-rose-600"}>{st.avgPercent}%</b>
+                            </>
+                          ) : (
+                            <span className="text-slate-300">Chưa có</span>
+                          )}
+                        </span>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="outline" onClick={() => toggleStatus(test)} title={test.isActive ? "Chuyển sang Nháp" : "Đưa vào sử dụng"}>
+                            {test.isActive ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </Button>
+                          <Button variant="outline" onClick={() => handleDuplicate(test)} title="Nhân bản đề (bản sao ở trạng thái Nháp)">
+                            <CopyPlus className="h-4 w-4" />
+                          </Button>
+                          <Button variant="outline" onClick={() => handleExport(test)} title="Xuất đề ra Excel">
+                            <Download className="h-4 w-4" />
+                          </Button>
+                          <Button variant="outline" onClick={() => startEdit(test)} title="Sửa đề">
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" onClick={() => handleDelete(test._id)} className="text-red-600 hover:bg-red-50" title="Xoá đề">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ))}
+          {tests.length === 0 && (
+            <p className="rounded-2xl bg-white p-8 text-center text-slate-400 shadow-elevation-1 ring-1 ring-slate-100">Không tìm thấy bài kiểm tra phù hợp.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
